@@ -256,6 +256,7 @@ def ui_smoke(output):
                     assert "--web" in help_text and "--force" in help_text
             # Test a real populated conflict table using deterministic local fixtures.
             # No personal GitHub credentials or remote writes are involved.
+            app.git_enabled = True  # enable conflict review for the fixture only
             app._inspect_conflicts = lambda: {"conflicts": ["a.txt", "b.txt", "c.txt"],
                 "descriptions": {p: "Due versioni" for p in ("a.txt", "b.txt", "c.txt")},
                 "recency": {"a.txt": {"choice": "local"}, "b.txt": {"choice": "remote"}, "c.txt": {"choice": "local"}},
@@ -306,6 +307,7 @@ def ui_smoke(output):
                     assert set(table.selection()) == {"a.txt", "b.txt", "c.txt"}
                     assert controls["APPLICA LE SCELTE IN SICUREZZA"].cget("state") == "normal"
                     mark("multi-selection and bulk conflict choices verified")
+                    app.git_enabled = False
             app.running = False
             mark("all pages rendered")
             assert root.title() == f"SchoolHub {VERSION}"

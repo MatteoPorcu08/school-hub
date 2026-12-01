@@ -17,6 +17,8 @@ PATCHES = [
     ("            if selected:\n                table.selection_set([p for p in selected if table.exists(p)])\n            pending", "            if selected:\n                table.selection_set([p for p in selected if table.exists(p)])\n            update_selection()\n            pending"),
     ("        table.bind(\"<Double-1>\", lambda _event: request_preview())", "        def preview_double(event):\n            path = table.identify_row(event.y)\n            if not path or table.identify_region(event.x, event.y) not in (\"cell\", \"tree\"):\n                return None\n            # Preview must never erase the current multi-selection.\n            if len(selected_paths()) == 1 and path in selected_paths():\n                request_preview()\n            return \"break\"\n        table.bind(\"<Double-1>\", preview_double)"),
     ("                report.clear()\n                report.update(result)\n                choices.clear()", "                report.clear()\n                report.update(result)\n                choices.clear()\n                deselect_all()"),
+    ("                message = \"SchoolHub initial sync\" if state is None else \"SchoolHub automatic sync\"", "                message = \"Sincronizzazione SchoolHub\""),
+    ("self.git([\"commit\", \"-m\", \"SchoolHub: risoluzione conflitti\"], cwd=repo)", "self.git([\"commit\", \"-m\", \"Sincronizzazione SchoolHub\"], cwd=repo)"),
 ]
 
 def patch_source(source):

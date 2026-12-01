@@ -14,6 +14,8 @@ Clicca una riga per selezionarla o deselezionarla, senza Ctrl. La prima colonna 
 
 Seleziona uno o più file nella schermata Conflitti e premi **MANTIENI IL PIÙ RECENTE**. SchoolHub confronta il timestamp locale con il timestamp del commit più recente che ha modificato quel percorso sul branch GitHub. La cronologia viene completata solo quando ci sono conflitti confrontabili; non viene usata la data del checkout. La tabella mostra il lato suggerito e l'anteprima le due date. L'app applica solo le scelte confermate, con verifica SHA-256 e backup. Git non conserva la data di modifica originale del file remoto: il commit è un'approssimazione; orologi non sincronizzati possono alterare l'ordine. In caso di eliminazione, data assente o differenza inferiore a un secondo, o Vault senza timestamp originali, si richiede scelta manuale. Il ripristino dei conflitti usa anche Git LFS per i media grandi.
 
+I commit dei documenti (prima sincronizzazione, sincronizzazioni successive e risoluzione conflitti) utilizzano il messaggio `Sincronizzazione SchoolHub`.
+
 ## Cosa cambia
 
 - Scansione SHA-256 parallela e limitata a 1–8 thread, senza affidarsi alla sola data di modifica. Output compatibile con le mappe di hash di SchoolHub.
