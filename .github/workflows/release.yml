@@ -6,6 +6,8 @@ on:
       - VERSION
       - source_loader.py
       - workspace_binding.py
+      - conflict_recency.py
+      - ui_patch.py
       - tools/**
       - installer/**
       - desktop.py

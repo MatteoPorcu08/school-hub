@@ -258,12 +258,23 @@ def apply_folder_changes(root, source, paths, profile, hash_tree):
         raise ValueError("La cartella è cambiata dopo il backup; riprovare.")
     for rel in paths:
         dst, src = safe_path(root, rel), safe_path(source, rel)
+        # Recheck each target immediately before writing, not only before the batch.
+        if dst.is_file():
+            with dst.open("rb") as stream:
+                live_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+            if live_hash != local.get(rel):
+                raise ValueError(f"File cambiato durante la sincronizzazione: {rel}")
+        elif rel in local:
+            raise ValueError(f"File rimosso durante la sincronizzazione: {rel}")
         if rel in remote:
             dst.parent.mkdir(parents=True, exist_ok=True)
             fd, temp = tempfile.mkstemp(prefix=".schoolhub-", dir=dst.parent)
             os.close(fd)
             try:
                 shutil.copy2(src, temp)
+                with open(temp, "rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != remote[rel]:
+                        raise ValueError(f"File remoto cambiato durante la copia: {rel}")
                 os.replace(temp, dst)
             finally:
                 if os.path.exists(temp):

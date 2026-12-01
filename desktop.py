@@ -34,6 +34,7 @@ from accelerator import install, native_scan
 from updater import dispatch_pending, stage_latest
 from source_loader import REV, FILES, verified, prepare_sources
 from workspace_binding import choose_binding, install_binding, make_binding
+from ui_patch import load_gui_source
 
 BUNDLE = pathlib.Path(getattr(sys, "_MEIPASS", pathlib.Path(__file__).resolve().parent))
 VERSION = (BUNDLE / "VERSION").read_text(encoding="utf-8").strip()
@@ -89,7 +90,10 @@ def load_original():
             raise ImportError(f"Impossibile caricare {name}")
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
-        spec.loader.exec_module(module)
+        if name == "schoolhub_gui":
+            load_gui_source(module, file)
+        else:
+            spec.loader.exec_module(module)
         return module
     load("workspace", SOURCE / "src" / "workspace.py")
     return load("schoolhub_gui", SOURCE / "src" / "schoolhub_gui.py")
@@ -250,11 +254,17 @@ def ui_smoke(output):
                 if args[-1] == "--help":
                     help_text = (result.stdout + result.stderr).decode("utf-8", "replace")
                     assert "--web" in help_text and "--force" in help_text
-            for page in ("Home", "Sync", "Workspace", "Attività", "Impostazioni"):
+            for page in ("Home", "Sync", "Workspace", "Conflitti", "Attività", "Impostazioni"):
                 mark("navigate " + page)
                 app.navigate(page)
                 root.update_idletasks()
                 mark("rendered " + page)
+                if page == "Conflitti":
+                    def descendants(widget):
+                        for child in widget.winfo_children():
+                            yield child
+                            yield from descendants(child)
+                    assert any(isinstance(w, tk.Button) and w.cget("text") == "MANTIENI IL PIÙ RECENTE" for w in descendants(app.content))
             app.running = False
             mark("all pages rendered")
             assert root.title() == f"SchoolHub {VERSION}"

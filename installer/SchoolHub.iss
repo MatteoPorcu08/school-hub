@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.2.2"
+  #define AppVersion "0.2.4"
 #endif
 [Setup]
 AppId=SchoolHubRust.MatteoPorcu08
