@@ -254,6 +254,14 @@ def ui_smoke(output):
                 if args[-1] == "--help":
                     help_text = (result.stdout + result.stderr).decode("utf-8", "replace")
                     assert "--web" in help_text and "--force" in help_text
+            # Test a real populated conflict table using deterministic local fixtures.
+            # No personal GitHub credentials or remote writes are involved.
+            app._inspect_conflicts = lambda: {"conflicts": ["a.txt", "b.txt", "c.txt"],
+                "descriptions": {p: "Due versioni" for p in ("a.txt", "b.txt", "c.txt")},
+                "recency": {"a.txt": {"choice": "local"}, "b.txt": {"choice": "remote"}, "c.txt": {"choice": "local"}},
+                "local_count": 0, "remote_count": 0, "token": "test-token"}
+            for timer in root.tk.splitlist(root.tk.call("after", "info")):
+                root.after_cancel(timer)
             for page in ("Home", "Sync", "Workspace", "Conflitti", "Attività", "Impostazioni"):
                 mark("navigate " + page)
                 app.navigate(page)
@@ -264,7 +272,40 @@ def ui_smoke(output):
                         for child in widget.winfo_children():
                             yield child
                             yield from descendants(child)
-                    assert any(isinstance(w, tk.Button) and w.cget("text") == "MANTIENI IL PIÙ RECENTE" for w in descendants(app.content))
+                    controls = {w.cget("text"): w for w in descendants(app.content) if isinstance(w, tk.Button)}
+                    table = next(w for w in descendants(app.content) if isinstance(w, ttk.Treeview))
+                    def stop_when_ready():
+                        if len(table.get_children()) == 3:
+                            root.quit()
+                        else:
+                            root.after(25, stop_when_ready)
+                    watchdog = root.after(5000, root.quit)
+                    root.after(25, stop_when_ready)
+                    root.mainloop()
+                    root.after_cancel(watchdog)
+                    assert len(table.get_children()) == 3, "Conflict fixture did not load"
+                    controls["SELEZIONA TUTTI I VISIBILI"].invoke()
+                    assert set(table.selection()) == {"a.txt", "b.txt", "c.txt"}
+                    assert all(table.set(p, "checked") == "☑" for p in table.get_children())
+                    controls["DESELEZIONA TUTTI"].invoke()
+                    assert not table.selection()
+                    table.selection_set(("a.txt", "b.txt"))
+                    controls["MANTIENI VERSIONE PC"].invoke()
+                    assert table.set("a.txt", "decision") == table.set("b.txt", "decision") == "WORKSPACE"
+                    assert table.set("c.txt", "decision") == "DA DECIDERE"
+                    controls["SELEZIONA TUTTI I VISIBILI"].invoke()
+                    original_ask = gui.messagebox.askyesno
+                    try:
+                        gui.messagebox.askyesno = lambda *a, **k: True
+                        controls["MANTIENI IL PIÙ RECENTE"].invoke()
+                    finally:
+                        gui.messagebox.askyesno = original_ask
+                    assert table.set("a.txt", "decision") == "WORKSPACE"
+                    assert table.set("b.txt", "decision") == "GITHUB"
+                    assert table.set("c.txt", "decision") == "WORKSPACE"
+                    assert set(table.selection()) == {"a.txt", "b.txt", "c.txt"}
+                    assert controls["APPLICA LE SCELTE IN SICUREZZA"].cget("state") == "normal"
+                    mark("multi-selection and bulk conflict choices verified")
             app.running = False
             mark("all pages rendered")
             assert root.title() == f"SchoolHub {VERSION}"
