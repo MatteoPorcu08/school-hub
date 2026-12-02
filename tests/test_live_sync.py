@@ -1,4 +1,5 @@
 import hashlib
+import os
 import shutil
 import subprocess
 import tempfile
@@ -124,3 +125,32 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(app.state["files"]["ok"],hashlib.sha256(b"new").hexdigest())
             self.assertEqual(app.state["files"]["locked"],initial)
             self.assertEqual(app.state["files"]["remote-only"],initial)
+
+    @unittest.skipUnless(os.name == "nt", "Windows sharing semantics")
+    def test_windows_exclusive_open(self):
+        import ctypes
+        from ctypes import wintypes
+        from live_sync import check_closed_file
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            locked = root/"locked.docx"
+            locked.write_bytes(b"saved")
+            found = inventory(root)
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.CreateFileW.argtypes = [wintypes.LPCWSTR,wintypes.DWORD,wintypes.DWORD,wintypes.LPVOID,wintypes.DWORD,wintypes.DWORD,wintypes.HANDLE]
+            kernel.CreateFileW.restype = wintypes.HANDLE
+            kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+            handle = kernel.CreateFileW(str(locked),0x80000000,0,None,3,0x80,None)
+            self.assertNotEqual(handle,ctypes.c_void_p(-1).value)
+            try:
+                with self.assertRaises(PermissionError):
+                    check_closed_file(locked)
+                with self.assertRaises(OSError):
+                    snapshot(root,"locked.docx",root/"copy",found["locked.docx"])
+            finally:
+                kernel.CloseHandle(handle)
+            check_closed_file(locked)
+            self.assertEqual(snapshot(root,"locked.docx",root/"copy",inventory(root)["locked.docx"]),hashlib.sha256(b"saved").hexdigest())
+            (root/"~$locked.docx").write_text("office owner")
+            with self.assertRaises(PermissionError):
+                check_closed_file(locked)

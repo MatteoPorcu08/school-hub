@@ -119,6 +119,9 @@ jobs:
           $version = (Get-Content VERSION -Raw).Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid VERSION" }
           $tag = "v$version"
+          $tip = gh api "repos/${{ github.repository }}/git/ref/heads/main" --jq .object.sha
+          if ($LASTEXITCODE -ne 0) { throw "Cannot verify current main" }
+          if ($tip -ne "${{ github.sha }}") { Write-Host "Newer code exists; skip superseded release."; exit 0 }
           gh release view $tag --repo "${{ github.repository }}" 2>$null
           if ($LASTEXITCODE -eq 0) { Write-Host "Release already exists. Increment VERSION for new builds."; exit 0 }
           gh release create $tag dist/SchoolHub.exe dist/SchoolHub.exe.sha256 dist/SchoolHub-Setup.exe dist/SchoolHub-Setup.exe.sha256 --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "SchoolHub $version" --notes "Windows executable with automatic verified updates. Original UI is downloaded locally with authorization on first launch. Original SchoolHub logo. GitHub browser login and internal MinGit, GCM and LFS included; no external Git installation needed." --latest

@@ -180,6 +180,10 @@ def upload_batch(app, pending):
 def check_closed_file(path):
     if os.name != "nt" or not path.is_file():
         return
+    # Office/LibreOffice may release the file handle between saves but keep an owner file.
+    markers = ("~$" + path.name, "~$" + path.name[2:], ".~lock." + path.name + "#")
+    if any((path.parent / marker).is_file() for marker in markers):
+        raise PermissionError(f"Documento in uso: {path.name}. Download sospeso.")
     import ctypes
     from ctypes import wintypes
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)

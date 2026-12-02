@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.2.4"
+  #define AppVersion "0.2.7"
 #endif
 [Setup]
 AppId=SchoolHubRust.MatteoPorcu08
@@ -35,3 +35,6 @@ Name: "{autoprograms}\SchoolHub"; Filename: "{app}\SchoolHub.exe"
 Name: "{autodesktop}\SchoolHub"; Filename: "{app}\SchoolHub.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\SchoolHub.exe"; Description: "Avvia SchoolHub"; Flags: nowait postinstall skipifsilent
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "SchoolHubLive"; Flags: uninsdeletevalue

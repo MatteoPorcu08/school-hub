@@ -19,6 +19,7 @@ PATCHES = [
     ("                report.clear()\n                report.update(result)\n                choices.clear()", "                report.clear()\n                report.update(result)\n                choices.clear()\n                deselect_all()"),
     ("                message = \"SchoolHub initial sync\" if state is None else \"SchoolHub automatic sync\"", "                message = \"Sincronizzazione SchoolHub\""),
     ("self.git([\"commit\", \"-m\", \"SchoolHub: risoluzione conflitti\"], cwd=repo)", "self.git([\"commit\", \"-m\", \"Sincronizzazione SchoolHub\"], cwd=repo)"),
+    ("        def save_guided():\n            item = state[\"display_map\"].get(repo_var.get())", "        def save_guided():\n            if self.sync_running or self.workspace_busy:\n                status.configure(text=\"Operazione in corso: riprova al termine.\", fg=YELLOW)\n                return\n            item = state[\"display_map\"].get(repo_var.get())"),
 ]
 
 def patch_source(source):

@@ -279,6 +279,8 @@ def apply_folder_changes(root, source, paths, profile, hash_tree, protect=None):
                 with open(temp, "rb") as stream:
                     if hashlib.file_digest(stream, "sha256").hexdigest() != remote[rel]:
                         raise ValueError(f"File remoto cambiato durante la copia: {rel}")
+                if protect is not None:
+                    protect(dst)
                 os.replace(temp, dst)
             finally:
                 if os.path.exists(temp):
