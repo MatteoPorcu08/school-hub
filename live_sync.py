@@ -307,7 +307,12 @@ class LiveController:
                 if self.seen.get(path) != value:
                     self.pending[path] = (value, now + delay)
             for path in set(self.pending) - set(found):
-                self.pending.pop(path, None)
+                try:
+                    safe_path(key[0], path).stat()
+                except FileNotFoundError:
+                    self.pending.pop(path, None)
+                except (OSError, ValueError):
+                    pass
             self.seen = found
         if self.sweep_thread is None and (self.changed.is_set() or now - self.last_scan >= SWEEP):
             self.changed.clear()
@@ -315,7 +320,7 @@ class LiveController:
             def scan():
                 try:
                     found = inventory(key[0])
-                except OSError:
+                except Exception:
                     found = None
                 self.scan_results.put((key, found))
             self.sweep_thread = threading.Thread(target=scan, daemon=True)

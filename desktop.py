@@ -36,6 +36,7 @@ from source_loader import REV, FILES, verified, prepare_sources
 from workspace_binding import choose_binding, install_binding, make_binding
 from ui_patch import load_gui_source
 from live_sync import install_live
+import queue
 
 BUNDLE = pathlib.Path(getattr(sys, "_MEIPASS", pathlib.Path(__file__).resolve().parent))
 VERSION = (BUNDLE / "VERSION").read_text(encoding="utf-8").strip()
@@ -139,11 +140,6 @@ def configure_gui(gui, testing=False):
                     if current != target:
                         widget.configure(wraplength=target)
     gui.SchoolHub._apply_responsive_wraps = responsive_wraps
-    def no_autorun(self, enabled):
-        if enabled:
-            self.write_log("Avvio automatico Windows non configurato dall'anteprima Rust.")
-        return not enabled
-    gui.SchoolHub.set_windows_startup = no_autorun
 
     def check_updates(self, silent=False):
         if self.update_check_running or not self.running:
@@ -205,6 +201,23 @@ def smoke(output):
         encrypted = cipher.encrypt(nonce, b"smoke", None)
         assert cipher.decrypt(nonce, encrypted, None) == b"smoke"
         assert actual == {"sample": hashlib.sha256(b"abc").hexdigest()}
+        watcher = subprocess.Popen([str(SCANNER), "watch", str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        events = queue.Queue()
+        def read_events():
+            for line in watcher.stdout:
+                events.put(line.strip())
+        threading.Thread(target=read_events, daemon=True).start()
+        try:
+            assert events.get(timeout=10) == "ready"
+            (path / "sample").write_bytes(b"changed")
+            assert events.get(timeout=10) == "change"
+        finally:
+            watcher.stdin.close()
+            try:
+                watcher.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                watcher.kill()
+                watcher.wait()
     pathlib.Path(output).write_text(json.dumps({"ok": True, "version": VERSION}), encoding="utf-8")
 
 def ui_smoke(output):

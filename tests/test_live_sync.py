@@ -1,4 +1,6 @@
 import hashlib
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -48,3 +50,77 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(retry, {"locked"})
             self.assertEqual(conflicts, set())
             self.assertEqual(count, 0)
+
+    @unittest.skipUnless(shutil.which("git"), "git non disponibile")
+    def test_partial_upload_real_git(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            remote, origin, root = base/"remote.git", base/"origin", base/"local"
+            origin.mkdir(); root.mkdir()
+            def git(args,cwd):
+                result = subprocess.run(["git",*args],cwd=cwd,capture_output=True,text=True)
+                return result.returncode,result.stdout.strip(),result.stderr.strip()
+            def ok(args,cwd):
+                code,out,err = git(args,cwd)
+                self.assertEqual(code,0,err)
+                return out
+            ok(["init","--bare","--initial-branch=main",str(remote)],base)
+            ok(["init","-b","main"],origin)
+            ok(["config","user.name","Test"],origin)
+            ok(["config","user.email","test@example.invalid"],origin)
+            for name in ("locked","ok","conflict","remote-only"):
+                (origin/name).write_text("old")
+            ok(["add","."],origin); ok(["commit","-m","initial"],origin)
+            ok(["remote","add","origin",str(remote)],origin)
+            ok(["push","origin","main"],origin)
+            initial = hashlib.sha256(b"old").hexdigest()
+            for name in ("locked","ok","conflict"):
+                (root/name).write_text("new")
+            (origin/"conflict").write_text("remote change")
+            (origin/"remote-only").write_text("other device")
+            ok(["add","."],origin); ok(["commit","-m","remote"],origin); ok(["push","origin","main"],origin)
+            class App:
+                workspace = FolderWorkspace(root,base/"unused",ValueError)
+                state = {"files":{name:initial for name in ("locked","ok","conflict","remote-only")}}
+                def _load_sync_state(self):
+                    return self.state
+                def _save_sync_state(self, files):
+                    self.state = {"files":files}
+                def _clone_remote(self, destination):
+                    ok(["clone","--branch","main",str(remote),destination],base)
+                def _hash_tree(self, path):
+                    return {p.relative_to(path).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
+                            for p in Path(path).rglob("*") if p.is_file() and ".git" not in p.relative_to(path).parts and p.name != ".gitattributes"}
+                def _assert_safe_merged_tree(self, files):
+                    pass
+                def _verify_remote_head(self,repo):
+                    self_head = ok(["rev-parse","HEAD"],repo)
+                    self_remote = ok(["rev-parse","refs/heads/main"],remote)
+                    if self_head != self_remote:
+                        raise ValueError("remote changed")
+                def _ensure_git_identity(self,repo):
+                    ok(["config","user.name","Test"],repo)
+                    ok(["config","user.email","test@example.invalid"],repo)
+                def _prepare_git_lfs(self,repo):
+                    (Path(repo)/".gitattributes").write_text("# fixture")
+                def git(self,args,cwd):
+                    return git(args,cwd)
+                def _push_with_auth_retry(self,repo):
+                    ok(["push","origin","main"],repo)
+            app = App()
+            from live_sync import snapshot as real_snapshot
+            def capture(root, rel, dest, expected):
+                if rel == "locked":
+                    raise PermissionError("locked")
+                return real_snapshot(root, rel, dest, expected)
+            with patch("live_sync.snapshot", side_effect=capture), patch("live_sync.require_private"):
+                done, retry, conflicts, count = upload_batch(app,inventory(root))
+            self.assertEqual((done,retry,conflicts,count),({"ok"},{"locked"},{"conflict"},1))
+            self.assertEqual(ok(["show","main:ok"],remote),"new")
+            self.assertEqual(ok(["show","main:locked"],remote),"old")
+            self.assertEqual(ok(["show","main:conflict"],remote),"remote change")
+            self.assertEqual(ok(["show","main:remote-only"],remote),"other device")
+            self.assertEqual(ok(["log","-1","--format=%s","main"],remote),"Sincronizzazione SchoolHub")
+            self.assertEqual(app.state["files"]["ok"],hashlib.sha256(b"new").hexdigest())
+            self.assertEqual(app.state["files"]["locked"],initial)
+            self.assertEqual(app.state["files"]["remote-only"],initial)
