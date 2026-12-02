@@ -81,7 +81,7 @@ def dispatch_pending(base, current):
     _, exe = update
     env = os.environ.copy()
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    subprocess.Popen([str(exe)], cwd=str(exe.parent), env=env)
+    subprocess.Popen([str(exe)] + (["--startup"] if "--startup" in sys.argv else []), cwd=str(exe.parent), env=env)
     return True
 
 def stage_latest(base, current, opener=open_release):

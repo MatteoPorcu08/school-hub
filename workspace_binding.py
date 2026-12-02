@@ -231,13 +231,15 @@ def backup_files(profile, root, paths, hash_tree):
         shutil.rmtree(staging, ignore_errors=True)
         raise
 
-def apply_folder_changes(root, source, paths, profile, hash_tree):
+def apply_folder_changes(root, source, paths, profile, hash_tree, protect=None):
     root, source = Path(root), Path(source)
     local, remote = hash_tree(root), hash_tree(source)
     paths = sorted(set(paths))
     # Refuse file-directory replacements instead of recursively deleting any tree.
     for rel in paths:
         dst, src = safe_path(root, rel), safe_path(source, rel)
+        if protect is not None:
+            protect(dst)
         if rel in remote:
             if dst.is_dir() or any(p.is_file() for p in dst.parents if p != root and contains(root,p)):
                 raise ValueError(f"Conflitto file/cartella: {rel}. Rinominare manualmente.")
@@ -258,6 +260,8 @@ def apply_folder_changes(root, source, paths, profile, hash_tree):
         raise ValueError("La cartella è cambiata dopo il backup; riprovare.")
     for rel in paths:
         dst, src = safe_path(root, rel), safe_path(source, rel)
+        if protect is not None:
+            protect(dst)
         # Recheck each target immediately before writing, not only before the batch.
         if dst.is_file():
             with dst.open("rb") as stream:
@@ -327,7 +331,9 @@ def install_binding(gui, profile, legacy):
     def persist(self, source, password, temp_root, remote_paths=None):
         if isinstance(self.workspace, FolderWorkspace):
             self.workspace.ensure_materialized()
-            recovery = apply_folder_changes(self.workspace_path, source, remote_paths or [], profile, self._hash_tree)
+            from live_sync import check_closed_file
+            protect = check_closed_file if self.config.get("live_protect", True) else None
+            recovery = apply_folder_changes(self.workspace_path, source, remote_paths or [], profile, self._hash_tree, protect=protect)
             if recovery:
                 self.write_log("✓ Copie precedenti conservate: " + str(recovery))
             return

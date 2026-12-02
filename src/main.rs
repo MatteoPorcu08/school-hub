@@ -1,10 +1,40 @@
-use std::{env, io, path::PathBuf, process};
+use std::{env, io, io::{Read, Write}, path::PathBuf, process};
+use notify::{Watcher, RecursiveMode, EventKind};
+
+fn watch(root: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+    // Exit when the parent closes the pipe, including crashes.
+    std::thread::spawn(|| {
+        let mut b = [0u8; 1];
+        while matches!(io::stdin().read(&mut b), Ok(n) if n > 0) {}
+        process::exit(0);
+    });
+    let (tx, rx) = std::sync::mpsc::sync_channel::<()>(1);
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        if event.map(|e| !matches!(e.kind, EventKind::Access(_))).unwrap_or(true) {
+            let _ = tx.try_send(());
+        }
+    })?;
+    watcher.watch(root, RecursiveMode::Recursive)?;
+    let stdout = io::stdout();
+    let mut out = stdout.lock();
+    writeln!(out, "ready")?;
+    out.flush()?;
+    while rx.recv().is_ok() {
+        writeln!(out, "change")?;
+        out.flush()?;
+    }
+    Ok(())
+}
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args_os().skip(1);
     let command = args.next().ok_or("Usage: schoolhub-scan scan PATH [WORKERS]")?;
-    if command != "scan" { return Err("Unknown command".into()); }
     let root = PathBuf::from(args.next().ok_or("Missing root")?);
+    if command == "watch" {
+        if args.next().is_some() { return Err("Usage: schoolhub-scan watch PATH".into()); }
+        return watch(&root);
+    }
+    if command != "scan" { return Err("Unknown command".into()); }
     let workers = match args.next() {
         Some(n) => n.to_str().ok_or("Invalid worker count")?.parse::<usize>()?,
         None => std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(4),

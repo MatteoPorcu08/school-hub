@@ -94,3 +94,7 @@ L'interfaccia originale viene ancora scaricata localmente previa autorizzazione.
 ## Origine
 
 SchoolHub di MeloniMirko, versione 2.6.7, branch schoolhub-build, commit 513285580fbbade3568c8fd4fb3692ab891e4460. Il codice di questo repository è un adattatore e motore di scansione indipendente. La UI, le funzionalità Vault e l'algoritmo originale di sincronizzazione restano nel progetto di origine.
+
+## Live Sync (0.2.6)
+
+Integrato nell'app: watcher Rust nativo, scansione metadati in background, attesa 15 secondi e retry dopo 30 secondi. Solo cartelle normali e repository GitHub verificati privati. Carica i file salvati singolarmente senza cancellare alcun file remoto né sovrascrivere file locali; conflitti, download ed eliminazioni restano nella sincronizzazione completa manuale. I file bloccati vengono ritentati; le modifiche in RAM non sono leggibili. La modalità Vault mantiene il flusso originale. Le impostazioni consentono di disattivare Live Sync, modificare il ritardo, riprovare file bloccati e proteggere i documenti in uso durante il download (controllo best effort Windows, non rileva tutti gli editor). Avvio Windows per utente, senza amministratore, attivo alla prima migrazione; chiudendo la finestra si può ridurre a icona per continuare. Non è un servizio di sistema. Commit: Sincronizzazione SchoolHub.

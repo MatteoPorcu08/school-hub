@@ -35,6 +35,7 @@ from updater import dispatch_pending, stage_latest
 from source_loader import REV, FILES, verified, prepare_sources
 from workspace_binding import choose_binding, install_binding, make_binding
 from ui_patch import load_gui_source
+from live_sync import install_live
 
 BUNDLE = pathlib.Path(getattr(sys, "_MEIPASS", pathlib.Path(__file__).resolve().parent))
 VERSION = (BUNDLE / "VERSION").read_text(encoding="utf-8").strip()
@@ -98,7 +99,7 @@ def load_original():
     load("workspace", SOURCE / "src" / "workspace.py")
     return load("schoolhub_gui", SOURCE / "src" / "schoolhub_gui.py")
 
-def configure_gui(gui):
+def configure_gui(gui, testing=False):
     gui.APP_DIR = str(PROFILE)
     gui.CONFIG_FILE = str(PROFILE / "config.json")
     gui.LOG_FILE = str(PROFILE / "schoolhub.log")
@@ -191,6 +192,7 @@ def configure_gui(gui):
                 root.after(6 * 60 * 60 * 1000, periodic)
         root.after(6 * 60 * 60 * 1000, periodic)
     gui.SchoolHub.__init__ = init
+    install_live(gui, SCANNER, testing=testing)
 
 def smoke(output):
     with tempfile.TemporaryDirectory() as d:
@@ -222,7 +224,7 @@ def ui_smoke(output):
         prepare_ui(interactive=False)
         mark("load original modules")
         gui = load_original()
-        configure_gui(gui)
+        configure_gui(gui, testing=True)
         mark("configured")
         selected = LEGACY / "Workspaces" / "Scuola"
         selected.mkdir(parents=True)
@@ -331,6 +333,17 @@ def main():
     PROFILE.mkdir(parents=True, exist_ok=True)
     if dispatch_pending(UPDATES, VERSION):
         return
+    # Prevent parallel instances from writing the same baseline or files.
+    mutex = None
+    if os.name == "nt":
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+        kernel.CreateMutexW.restype = wintypes.HANDLE
+        mutex = kernel.CreateMutexW(None, False, "Local\\SchoolHubDesktop-" + hashlib.sha256(str(PROFILE.resolve()).encode()).hexdigest()[:16])
+        if not mutex:
+            raise OSError("Impossibile creare il blocco SchoolHub")
+        if ctypes.get_last_error() == 183:
+            return
     if not prepare_ui():
         return
     gui = load_original()

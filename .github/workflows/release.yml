@@ -8,6 +8,7 @@ on:
       - workspace_binding.py
       - conflict_recency.py
       - ui_patch.py
+      - live_sync.py
       - tools/**
       - installer/**
       - desktop.py
