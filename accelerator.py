@@ -143,7 +143,7 @@ def install(module, binary):
             return files
 
     def get_status(self):
-        if self.sync_running or not status_lock.acquire(blocking=False):
+        if getattr(self,"sync_running",False) or not status_lock.acquire(blocking=False):
             return None, None, "Controllo già in corso"
         try:
             return get_status_inner(self)

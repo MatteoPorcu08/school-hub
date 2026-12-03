@@ -117,8 +117,10 @@ def upload_batch(app, pending):
                     finished.add(rel)
                     continue
                 hashes[rel] = snapshot(root, rel, safe_path(copies, rel), expected)
-            except (OSError, ValueError):
+            except (OSError, ValueError) as exc:
                 retry.add(rel)
+                if hasattr(app, "write_log"):
+                    app.write_log(f"Live Sync: file in attesa {rel}: {type(exc).__name__}: {exc}")
         if not hashes:
             return finished, retry, conflicts, 0
         state = app._load_sync_state()

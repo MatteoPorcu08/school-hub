@@ -23,6 +23,12 @@ jobs:
         run: cargo build --release
       - name: Python integration tests
         run: python -m unittest discover -s tests -v
+      - name: Benchmark hash scans before and after
+        run: python benchmarks/compare_scans.py --output benchmark.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ matrix.os }}
+          path: benchmark.json
       - name: Upload Windows scanner
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4

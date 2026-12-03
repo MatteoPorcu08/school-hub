@@ -1,7 +1,7 @@
 name: Build and publish Windows executable
 on:
   push:
-    branches: [main]
+    branches: [main, performance-stability-0.3.0]
     paths:
       - VERSION
       - source_loader.py
@@ -10,6 +10,7 @@ on:
       - ui_patch.py
       - live_sync.py
       - performance.py
+      - benchmarks/**
       - tools/**
       - installer/**
       - desktop.py
@@ -113,6 +114,7 @@ jobs:
             dist/SchoolHub-Setup.exe
             dist/SchoolHub-Setup.exe.sha256
       - name: Publish new release (immutable version)
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh

@@ -36,6 +36,7 @@ from source_loader import REV, FILES, verified, prepare_sources
 from workspace_binding import choose_binding, install_binding, make_binding
 from ui_patch import load_gui_source
 from live_sync import install_live
+import performance  # include SQLite and Rust adapter in frozen executable
 import queue
 
 BUNDLE = pathlib.Path(getattr(sys, "_MEIPASS", pathlib.Path(__file__).resolve().parent))
