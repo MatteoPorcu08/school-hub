@@ -50,7 +50,8 @@ class PerformanceTests(unittest.TestCase):
             (root/"c").write_bytes(b"fresh")
             self.assertEqual(cache.scan(root,strict),strict(root))
             import sqlite3
-            with sqlite3.connect(cache.path) as db:
+            from contextlib import closing
+            with closing(sqlite3.connect(cache.path)) as db, db:
                 db.execute("UPDATE hashes SET verified=0")
             self.assertEqual(cache.scan(root,strict),strict(root))
             cache.path.write_bytes(b"invalid sqlite")
@@ -72,3 +73,17 @@ class PerformanceTests(unittest.TestCase):
             for tree,value in zip((b,l,r),states):
                 if value is not None: tree[str(i)]=value
         self.assertEqual(classify_native(BIN,b,l,r),old(b,l,r))
+
+    def test_selective_stage(self):
+        from performance import stage_selected
+        with tempfile.TemporaryDirectory() as d:
+            base=Path(d); root=base/"docs"; root.mkdir()
+            stage=base/"stage"; stage.mkdir()
+            (root/"changed").write_bytes(b"new")
+            (root/"untouched").write_bytes(b"old")
+            expected=strict(root)
+            stage_selected(root,stage,expected,["changed","deleted"])
+            self.assertEqual(strict(stage),{"changed":expected["changed"]})
+            (root/"changed").write_bytes(b"newer")
+            with self.assertRaises((ValueError,OSError)):
+                stage_selected(root,stage,expected,["changed"])

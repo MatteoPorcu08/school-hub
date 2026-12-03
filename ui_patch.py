@@ -25,6 +25,9 @@ PATCHES = [
     ("            self._assert_safe_merged_tree(proposed)\n            if remote_only:", "            self._assert_safe_merged_tree(proposed)\n            schoolhub_guard_plan(self, local_files, remote_files, proposed)\n            if remote_only:"),
     ("        self.sync_running = True\n        self.open_progress(\"Sincronizzazione SchoolHub\"", "        self._mass_manual = bool(manual)\n        self.sync_running = True\n        self.open_progress(\"Sincronizzazione SchoolHub\""),
     ("        self.sync_running = True\n        self.set_status(\"RISOLUZIONE CONFLITTI...\"", "        self._mass_manual = True\n        self.sync_running = True\n        self.set_status(\"RISOLUZIONE CONFLITTI...\""),
+    ("            paths_from_remote = set(remote_only)", "            if self._hash_tree(repo) != proposed:\n                raise WorkspaceError(\"Contenuto preparato non corrispondente al piano dei conflitti.\")\n            paths_from_remote = set(remote_only)"),
+    ("            self.progress_update(64, \"Aggiornamento Vault\", \"Cifratura risultato · aggiornamento solo file remoti\")", "            if self._hash_tree(repo) != proposed:\n                raise WorkspaceError(\"Contenuto preparato non corrispondente al piano di sincronizzazione.\")\n            self.progress_update(64, \"Aggiornamento Workspace\", \"Aggiornamento dei soli file remoti\")"),
+    ("            if local_only:\n                self._apply_paths(source, repo, local_files, local_only)", "            if self.workspace.is_unlocked and self._hash_tree(self.workspace.get_unlocked_path()) != local_files:\n                raise WorkspaceError(\"File locali cambiati dopo la verifica; riprovare.\")\n            if local_only:\n                self._apply_paths(source, repo, local_files, local_only)"),
 ]
 
 def patch_source(source):

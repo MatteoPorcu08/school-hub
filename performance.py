@@ -118,3 +118,15 @@ def guard_plan(app, local, remote, proposed):
     app.root.after(0,prompt)
     if not event.wait(180) or answer != [True]:
         raise ValueError("Operazione di massa annullata. Nessun cambiamento applicato.")
+
+def stage_selected(source, staging, local_files, paths):
+    """Build only the stable upload subset. Deletion paths intentionally have no copy."""
+    from workspace_binding import safe_path
+    from live_sync import snapshot, fingerprint
+    for rel in sorted(set(paths)):
+        if rel not in local_files:
+            continue
+        src = safe_path(source, rel)
+        dst = safe_path(staging, rel)
+        if snapshot(source, rel, dst, fingerprint(src.stat())) != local_files[rel]:
+            raise ValueError(f"File cambiato durante la preparazione: {rel}")

@@ -304,6 +304,8 @@ def apply_folder_changes(root, source, paths, profile, hash_tree, protect=None):
 def install_binding(gui, profile, legacy):
     cls = gui.SchoolHub
     old_load = cls._load_active_vault
+    old_source = cls._get_sync_source
+    old_apply = cls._apply_paths
     old_state_load = cls._load_sync_state
     old_state_save = cls._save_sync_state
     old_persist = cls._persist_sync_tree
@@ -339,6 +341,22 @@ def install_binding(gui, profile, legacy):
     def save_state(self, files):
         scoped(self)
         return old_state_save(self, files)
+
+    def source(self, password, temp_root):
+        if isinstance(self.workspace, FolderWorkspace):
+            # The live tree is read-only here; upload paths are copied into a verified subset.
+            return self.workspace.get_unlocked_path(), True
+        return old_source(self, password, temp_root)
+
+    def apply(self, source_root, dest_root, source_files, paths):
+        if isinstance(self.workspace, FolderWorkspace) and Path(source_root).resolve() == Path(self.workspace_path).resolve():
+            from performance import stage_selected
+            with tempfile.TemporaryDirectory(prefix="schoolhub-subset-", dir=Path(dest_root).parent) as staging:
+                stage_selected(source_root, staging, source_files, paths)
+                if self._hash_tree(source_root) != source_files:
+                    raise ValueError("File locali cambiati durante la preparazione; nessun upload effettuato.")
+                return old_apply(self, staging, dest_root, source_files, paths)
+        return old_apply(self, source_root, dest_root, source_files, paths)
 
     def persist(self, source, password, temp_root, remote_paths=None):
         if isinstance(self.workspace, FolderWorkspace):
@@ -389,6 +407,8 @@ def install_binding(gui, profile, legacy):
 
     cls._ensure_vault_config = normalize
     cls._load_active_vault = load
+    cls._get_sync_source = source
+    cls._apply_paths = apply
     cls._load_sync_state = load_state
     cls._save_sync_state = save_state
     cls._persist_sync_tree = persist
