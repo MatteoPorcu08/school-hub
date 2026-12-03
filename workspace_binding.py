@@ -199,7 +199,7 @@ def safe_path(root, relative):
             raise ValueError(f"Collegamento non supportato: {relative}")
     return path
 
-def backup_files(profile, root, paths, hash_tree):
+def backup_files(profile, root, paths, hash_tree, original=None):
     """Keep local originals of files about to be replaced, not in synced root."""
     paths = sorted(set(paths))
     if not paths:
@@ -209,7 +209,7 @@ def backup_files(profile, root, paths, hash_tree):
     staging = Path(tempfile.mkdtemp(prefix=".pending-", dir=base))
     try:
         expected = {}
-        original = hash_tree(root)
+        original = hash_tree(root) if original is None else original
         for rel in paths:
             src = safe_path(root, rel)
             if src.is_file():
@@ -219,13 +219,23 @@ def backup_files(profile, root, paths, hash_tree):
                 expected[rel] = original[rel]
             elif src.exists() and not src.is_dir():
                 raise ValueError(f"Elemento non supportato: {rel}")
-        if hash_tree(staging) != expected or hash_tree(root) != original:
-            raise ValueError("I file sono cambiati durante il backup.")
+        if hash_tree(staging) != expected:
+            raise ValueError("Verifica backup fallita.")
+        # Re-read only backed-up files here; callers verify the complete tree before writing.
+        for rel, digest in expected.items():
+            with safe_path(root, rel).open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                    raise ValueError("I file sono cambiati durante il backup.")
         if not expected:
             shutil.rmtree(staging)
             return None
         dest = base / ("Recovery-" + datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
         os.replace(staging, dest)
+        manifest = dest.with_suffix(".json")
+        with manifest.open("x", encoding="utf-8") as stream:
+            json.dump({"version": 1, "created": datetime.now().astimezone().isoformat(), "workspace": str(root), "files": expected}, stream, ensure_ascii=False, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
         return dest
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
@@ -255,7 +265,7 @@ def apply_folder_changes(root, source, paths, profile, hash_tree, protect=None):
             proposed.pop(rel, None)
     if proposed != remote:
         raise ValueError("La cartella è cambiata durante la sincronizzazione; nessun file modificato.")
-    recovery = backup_files(profile, root, paths, hash_tree)
+    recovery = backup_files(profile, root, paths, hash_tree, original=local)
     if hash_tree(root) != local:
         raise ValueError("La cartella è cambiata dopo il backup; riprovare.")
     for rel in paths:
@@ -344,7 +354,7 @@ def install_binding(gui, profile, legacy):
     def recover(self, source, local_files, password):
         if not isinstance(self.workspace, FolderWorkspace):
             return old_recovery(self, source, local_files, password)
-        recovery = backup_files(profile, source, list(local_files), self._hash_tree)
+        recovery = backup_files(profile, source, list(local_files), self._hash_tree, original=local_files)
         self._last_conflict_recovery = str(recovery) if recovery else None
         if recovery:
             self.write_log("✓ Backup locale dei conflitti (non cifrato): " + str(recovery))

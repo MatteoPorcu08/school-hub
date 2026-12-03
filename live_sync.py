@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 from workspace_binding import FolderWorkspace, safe_path, is_reparse
+from performance import mass_change
 
 DEFAULTS = {"live_sync": True, "live_delay": 15, "live_retry": True, "live_protect": True}
 RETRY = 30
@@ -50,6 +51,13 @@ def inventory(root):
                 continue
     return found
 
+def handle_matches(info, expected):
+    # Windows CRT fstat can differ from path stat in subsecond precision/creation time.
+    # Verify size via the handle and the full high-resolution stamp via the path.
+    if os.name == "nt":
+        return info.st_size == expected[0]
+    return fingerprint(info) == expected
+
 def snapshot(root, rel, dest, expected):
     src = safe_path(root, rel)
     before = src.stat()
@@ -58,13 +66,17 @@ def snapshot(root, rel, dest, expected):
     digest = hashlib.sha256()
     dest.parent.mkdir(parents=True, exist_ok=True)
     with src.open("rb") as inp, dest.open("wb") as out:
-        if fingerprint(os.fstat(inp.fileno())) != expected:
+        if not handle_matches(os.fstat(inp.fileno()), expected) or fingerprint(src.stat()) != expected:
             raise OSError("File cambiato durante l'apertura")
         while chunk := inp.read(1024 * 1024):
             digest.update(chunk)
             out.write(chunk)
-        if fingerprint(os.fstat(inp.fileno())) != expected or fingerprint(src.stat()) != expected:
+        if not handle_matches(os.fstat(inp.fileno()), expected) or fingerprint(src.stat()) != expected:
             raise OSError("File cambiato durante la copia")
+    if os.name == "nt":
+        with src.open("rb") as verify:
+            if hashlib.file_digest(verify, "sha256").hexdigest() != digest.hexdigest() or fingerprint(src.stat()) != expected:
+                raise OSError("File cambiato durante la verifica")
     shutil.copystat(src, dest)
     return digest.hexdigest()
 
@@ -146,6 +158,8 @@ def upload_batch(app, pending):
             else:
                 conflicts.add(rel)
         app._assert_safe_merged_tree(proposed)
+        if mass_change(remote, proposed)[0]:
+            raise ValueError("Protezione modifiche di massa: usa Sincronizza ora per confermare")
         if selected:
             app._verify_remote_head(str(repo))
             for rel in selected:

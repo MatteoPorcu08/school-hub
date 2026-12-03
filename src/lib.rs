@@ -1,3 +1,4 @@
+pub mod core;
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 use std::{

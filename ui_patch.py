@@ -1,5 +1,6 @@
 """Apply small, checked adaptations to the pinned, locally loaded upstream UI."""
 from conflict_recency import recent_conflicts, select_recent
+from performance import guard_plan
 
 PATCHES = [
     ("            return {\n                \"conflicts\": conflicts,\n                \"descriptions\": descriptions,", "            recency = schoolhub_recent_conflicts(self, repo, local_files, remote_files, conflicts)\n            return {\n                \"conflicts\": conflicts,\n                \"descriptions\": descriptions,\n                \"recency\": recency,"),
@@ -20,6 +21,10 @@ PATCHES = [
     ("                message = \"SchoolHub initial sync\" if state is None else \"SchoolHub automatic sync\"", "                message = \"Sincronizzazione SchoolHub\""),
     ("self.git([\"commit\", \"-m\", \"SchoolHub: risoluzione conflitti\"], cwd=repo)", "self.git([\"commit\", \"-m\", \"Sincronizzazione SchoolHub\"], cwd=repo)"),
     ("        def save_guided():\n            item = state[\"display_map\"].get(repo_var.get())", "        def save_guided():\n            if self.sync_running or self.workspace_busy:\n                status.configure(text=\"Operazione in corso: riprova al termine.\", fg=YELLOW)\n                return\n            item = state[\"display_map\"].get(repo_var.get())"),
+    ("            self._assert_safe_merged_tree(proposed)\n            self._verify_remote_head(repo)\n            self._create_conflict_recovery", "            self._assert_safe_merged_tree(proposed)\n            schoolhub_guard_plan(self, local_files, remote_files, proposed)\n            self._verify_remote_head(repo)\n            self._create_conflict_recovery"),
+    ("            self._assert_safe_merged_tree(proposed)\n            if remote_only:", "            self._assert_safe_merged_tree(proposed)\n            schoolhub_guard_plan(self, local_files, remote_files, proposed)\n            if remote_only:"),
+    ("        self.sync_running = True\n        self.open_progress(\"Sincronizzazione SchoolHub\"", "        self._mass_manual = bool(manual)\n        self.sync_running = True\n        self.open_progress(\"Sincronizzazione SchoolHub\""),
+    ("        self.sync_running = True\n        self.set_status(\"RISOLUZIONE CONFLITTI...\"", "        self._mass_manual = True\n        self.sync_running = True\n        self.set_status(\"RISOLUZIONE CONFLITTI...\""),
 ]
 
 def patch_source(source):
@@ -30,6 +35,7 @@ def patch_source(source):
     return source
 
 def load_gui_source(module, path):
+    module.__dict__["schoolhub_guard_plan"] = guard_plan
     module.__dict__["schoolhub_recent_conflicts"] = recent_conflicts
     module.__dict__["schoolhub_select_recent"] = select_recent
     source = patch_source(path.read_text(encoding="utf-8-sig"))

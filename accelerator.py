@@ -6,6 +6,7 @@ import tempfile
 import threading
 from git_cache import SessionGitCache, CacheError
 from pathlib import Path
+from performance import StatusCache, classify_native, run_native
 
 ROOT = Path(__file__).resolve().parent
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -16,21 +17,15 @@ def native_scan(root, binary, error_type=RuntimeError):
     root = Path(root)
     try:
         workers = max(1, min(8, int(os.environ.get("SCHOOLHUB_SCAN_WORKERS", "4"))))
-        result = subprocess.run(
-            [str(binary), "scan", os.path.abspath(root), str(workers)],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        if result.returncode:
-            raise error_type(result.stderr.decode("utf-8", "replace").strip() or "Scansione Rust fallita")
-        files = json.loads(result.stdout)
+        workers = min(workers, max(1, (os.cpu_count() or 2)//2))
+        files = run_native(binary, ["scan", os.path.abspath(root), workers])
         if not isinstance(files, dict) or any(
             not isinstance(k, str) or not isinstance(v, str) or not HEX.fullmatch(v)
             for k, v in files.items()
         ):
             raise error_type("Risposta non valida del motore Rust")
         return files
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         raise error_type(f"Motore Rust: {exc}") from exc
 
 class RemoteIndex:
@@ -64,6 +59,9 @@ def install(module, binary):
         raise RuntimeError("Adattatore già installato")
     original_clone = cls._clone_remote
     original_sync = cls.sync_worker
+    original_classify = cls._classify_changes
+    status_cache = StatusCache(Path(module.APP_DIR) / "Cache" / "hashes-v1.sqlite3", binary)
+    status_lock = threading.Lock()
     index = RemoteIndex()
     git_cache = SessionGitCache.from_environment()
 
@@ -145,6 +143,14 @@ def install(module, binary):
             return files
 
     def get_status(self):
+        if self.sync_running or not status_lock.acquire(blocking=False):
+            return None, None, "Controllo già in corso"
+        try:
+            return get_status_inner(self)
+        finally:
+            status_lock.release()
+
+    def get_status_inner(self):
         if not self.git_enabled or not self.remote:
             return None, None, "GitHub non configurato: SchoolHub funziona in locale."
         if not self.workspace.exists:
@@ -152,7 +158,7 @@ def install(module, binary):
         if not self.workspace.is_unlocked:
             return None, None, "Workspace bloccato: sbloccalo per controllare lo stato."
         try:
-            local = scan(self.workspace.get_unlocked_path())
+            local = status_cache.scan(self.workspace.get_unlocked_path(), scan)
             remote = remote_manifest(self)
             self._last_status_local_fingerprint = self._tree_fingerprint(local)
             self._last_status_remote_fingerprint = self._tree_fingerprint(remote)
@@ -160,8 +166,7 @@ def install(module, binary):
             base = state.get("files", {}) if state is not None else {}
             if local == remote:
                 self.last_conflicts = []
-                if state is None or base != remote:
-                    self._save_sync_state(remote)
+                # Cached status never advances the baseline.
                 return 0, 0, False
             outgoing, incoming, conflicts = self._classify_changes(base, local, remote)
             self.last_conflicts = conflicts
@@ -202,6 +207,13 @@ def install(module, binary):
             pass
         return original_sync(self, password)
 
+    def classify(self, base, local, remote):
+        try:
+            return classify_native(binary, base, local, remote)
+        except Exception:
+            return original_classify(self, base, local, remote)
+
+    cls._classify_changes = classify
     cls._hash_tree = staticmethod(scan)
     cls._clone_remote = clone_selected
     cls.get_status = get_status
