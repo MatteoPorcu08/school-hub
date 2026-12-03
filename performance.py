@@ -10,6 +10,7 @@ import threading
 import time
 
 MAX_AGE = 300
+MIN_CACHE_BYTES = 128 * 1024 * 1024
 NATIVE_LIMIT = threading.BoundedSemaphore(2)
 
 def run_native(binary, args, data=None, timeout=300):
@@ -50,19 +51,26 @@ def metadata(root):
     return result
 
 class StatusCache:
-    def __init__(self, path, binary):
+    def __init__(self, path, binary, min_bytes=MIN_CACHE_BYTES):
         self.path, self.binary = Path(path), binary
         self.lock = threading.Lock()
+        self.min_bytes = min_bytes
+        self.small_until = {}
     def scan(self, root, strict):
         # Never let a cache failure alter normal synchronization.
         with self.lock:
             try:
-                return self._scan(root)
+                root = str(Path(root).resolve(strict=True))
+                if self.small_until.get(root, 0) > time.monotonic():
+                    return strict(root)
+                return self._scan(root, strict)
             except (OSError,ValueError,RuntimeError,sqlite3.Error,subprocess.SubprocessError):
                 return strict(root)
-    def _scan(self, root):
-        root = str(Path(root).resolve(strict=True))
+    def _scan(self, root, strict):
         before = metadata(root)
+        if sum(json.loads(stamp)[2] for stamp in before.values()) < self.min_bytes:
+            self.small_until[root] = time.monotonic() + MAX_AGE
+            return strict(root)
         now = time.time()
         self.path.parent.mkdir(parents=True,exist_ok=True)
         from contextlib import closing

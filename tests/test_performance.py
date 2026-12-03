@@ -41,7 +41,7 @@ class PerformanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             base=Path(d); root=base/"docs"; root.mkdir()
             (root/"a").write_bytes(b"one"); (root/"b").write_bytes(b"two")
-            cache=StatusCache(base/"db.sqlite",BIN)
+            cache=StatusCache(base/"db.sqlite",BIN,min_bytes=0)
             self.assertEqual(cache.scan(root,strict),strict(root))
             with patch("performance.run_native",side_effect=AssertionError("warm cache unexpectedly rehashed")):
                 self.assertEqual(cache.scan(root,strict),strict(root))
@@ -87,3 +87,13 @@ class PerformanceTests(unittest.TestCase):
             (root/"changed").write_bytes(b"newer")
             with self.assertRaises((ValueError,OSError)):
                 stage_selected(root,stage,expected,["changed"])
+
+    def test_small_tree_uses_strict_scanner(self):
+        with tempfile.TemporaryDirectory() as d:
+            base=Path(d); root=base/"docs"; root.mkdir()
+            (root/"a").write_bytes(b"small")
+            cache=StatusCache(base/"db.sqlite",BIN)
+            with patch("performance.run_native",side_effect=AssertionError("cache used for a small tree")):
+                self.assertEqual(cache.scan(root,strict),strict(root))
+                self.assertEqual(cache.scan(root,strict),strict(root))
+            self.assertFalse(cache.path.exists())
