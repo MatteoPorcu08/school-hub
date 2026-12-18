@@ -254,6 +254,21 @@ class LiveController:
         except OSError:
             self.proc = None
 
+    def tick_interval(self, now=None):
+        """Adaptive UI polling: stay responsive while working, sleep when idle."""
+        now = time.monotonic() if now is None else now
+        if self.active or self.app.sync_running or self.app.workspace_busy:
+            return 750
+        if self.changed.is_set() or not self.results.empty() or not self.scan_results.empty():
+            return 500
+        if self.sweep_thread is not None:
+            return 1000
+        due = [entry[1] for entry in self.pending.values()]
+        if due:
+            wait_ms = max(250, int((min(due) - now) * 1000))
+            return min(5000, wait_ms)
+        return 5000
+
     def tick(self):
         app = self.app
         if not app.running:
@@ -265,7 +280,7 @@ class LiveController:
             self.status = "Live Sync in attesa: " + type(exc).__name__
         finally:
             if app.running:
-                self.timer = app.root.after(1000, self.tick)
+                self.timer = app.root.after(self.tick_interval(), self.tick)
 
     def run_tick(self):
         app = self.app

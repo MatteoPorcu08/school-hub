@@ -6,10 +6,28 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from live_sync import inventory, snapshot, decision, upload_batch
+from live_sync import inventory, snapshot, decision, upload_batch, LiveController
 from workspace_binding import FolderWorkspace
 
 class LiveTests(unittest.TestCase):
+    def test_adaptive_tick_interval(self):
+        class App:
+            sync_running = False
+            workspace_busy = False
+        controller = LiveController(App(), "scanner")
+        self.assertEqual(controller.tick_interval(now=100), 5000)
+        controller.changed.set()
+        self.assertEqual(controller.tick_interval(now=100), 500)
+        controller.changed.clear()
+        controller.pending["a.txt"] = ((1, 1, 1), 102)
+        self.assertEqual(controller.tick_interval(now=100), 2000)
+        controller.pending.clear()
+        controller.active = True
+        self.assertEqual(controller.tick_interval(now=100), 750)
+        controller.active = False
+        controller.sweep_thread = object()
+        self.assertEqual(controller.tick_interval(now=100), 1000)
+
     def test_inventory_and_stable_snapshot(self):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
